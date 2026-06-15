@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SET Foreign Ownership Analytics Dashboard</title>
+    
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Outfit', 'sans-serif'],
+                    },
+                    colors: {
+                        vino: '#760E3A',
+                        darkgrey: '#3F4C54',
+                        redaccent: '#C33B32',
+                        goldaccent: '#A89983',
+                        orangeaccent: '#E28743',
+                        steelgrey: '#DBE0E4',
+                        lightbg: '#F8F9FA'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .active-nav {
+            background-color: #760E3A;
+            color: white !important;
+        }
+        .active-tab {
+            background-color: #3F4C54;
+            color: white !important;
+        }
+        /* Hide scrollbars but keep functionality */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800 font-sans flex h-screen overflow-hidden">
+
+    <!-- LEFT SIDEBAR -->
+    <div class="w-72 bg-[#3F4C54] text-gray-200 flex flex-col h-full border-r border-gray-700 shadow-xl z-20">
+        <!-- Dashboard Branding -->
+        <div class="p-6 border-b border-gray-600">
+            <h1 class="text-xl font-bold tracking-wide text-white flex items-center">
+                <i class="fa-solid fa-chart-line mr-3 text-vino bg-white p-2 rounded-lg text-lg"></i>
+                SET Analytics
+            </h1>
+            <p class="text-xs text-gray-400 mt-1 uppercase font-semibold tracking-wider">Foreign Ownership Monitor</p>
+        </div>
+
+        <!-- Navigation Links -->
+        <nav class="flex-1 px-4 py-6 space-y-2 overflow-y-auto">
+            <button id="nav-market" class="active-nav w-full flex items-center px-4 py-3 text-sm font-medium rounded-xl text-gray-300 hover:bg-gray-700 hover:text-white transition-all duration-200">
+                <i class="fa-solid fa-globe mr-3 text-lg"></i>
+                Market Dashboard
+            </button>
+            <button id="nav-sectors" class="w-full flex items-center px-4 py-3 text-sm font-medium rounded-xl text-gray-300 hover:bg-gray-700 hover:text-white transition-all duration-200">
+                <i class="fa-solid fa-chart-pie mr-3 text-lg"></i>
+                Sector Performance
+            </button>
+            <button id="nav-stocks" class="w-full flex items-center px-4 py-3 text-sm font-medium rounded-xl text-gray-300 hover:bg-gray-700 hover:text-white transition-all duration-200">
+                <i class="fa-solid fa-building-columns mr-3 text-lg"></i>
+                Individual Stocks
+            </button>
+        </nav>
+
+        <!-- Footer Data Period info -->
+        <div class="p-6 border-t border-gray-600 bg-gray-800/30">
+            <div class="text-xs text-gray-400 font-medium uppercase mb-1">Database Scope</div>
+            <div id="sidebar-db-range" class="text-sm text-white font-bold">Jan 2006 - Jun 2026</div>
+            <div class="text-xs text-vino font-semibold mt-2 flex items-center">
+                <span class="inline-block w-2 h-2 rounded-full bg-green-500 mr-2"></span>
+                Value-Weighted Model
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN VIEW CONTAINER -->
+    <div class="flex-1 flex flex-col h-full overflow-hidden bg-gray-50">
+        
+        <!-- TOP HEADER BAR -->
+        <header class="h-16 bg-white border-b border-gray-200 flex items-center justify-between px-8 shadow-sm z-10">
+            <div>
+                <h2 id="view-title" class="text-xl font-bold text-gray-800">Market Dashboard</h2>
+            </div>
+            <div class="flex items-center space-x-4">
+                <div class="text-xs bg-gray-100 border border-gray-200 rounded-lg px-3 py-1.5 font-medium text-gray-600 uppercase">
+                    Latest Date: <span id="header-latest-date" class="font-bold text-gray-800">-</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- VIEWS CONTENT -->
+        <main class="flex-1 overflow-y-auto p-8 no-scrollbar bg-gray-50">
+            <div id="loading-overlay" class="fixed inset-0 bg-white/80 z-50 flex flex-col items-center justify-center transition-all duration-300">
+                <i class="fa-solid fa-circle-notch fa-spin text-5xl text-vino mb-4"></i>
+                <p class="text-gray-600 font-semibold">Compiling database & loading charts...</p>
+            </div>
+
+            <!-- ========================================== -->
+            <!-- 1. MARKET VIEW -->
+            <!-- ========================================== -->
+            <div id="view-market" class="space-y-8">
+                <!-- Top Summary Cards -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div class="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm flex items-center justify-between">
+                        <div>
+                            <div class="text-xs text-gray-400 font-bold uppercase tracking-wider">Total Foreign Ownership</div>
+                            <div id="card-total-ownership" class="text-3xl font-extrabold text-vino mt-1">-</div>
+                            <div class="text-xs text-gray-500 mt-2">Combined direct board + NVDR</div>
+                        </div>
+                        <i class="fa-solid fa-users text-4xl text-vino/10 bg-vino/5 p-4 rounded-2xl"></i>
+                    </div>
+                    <div class="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm flex items-center justify-between">
+                        <div>
+                            <div class="text-xs text-gray-400 font-bold uppercase tracking-wider">Direct Board Holdings</div>
+                            <div id="card-board-ownership" class="text-3xl font-extrabold text-darkgrey mt-1">-</div>
+                            <div class="text-xs text-gray-500 mt-2">Registered on TSD foreign board</div>
+                        </div>
+                        <i class="fa-solid fa-passport text-4xl text-darkgrey/10 bg-darkgrey/5 p-4 rounded-2xl"></i>
+                    </div>
+                    <div class="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm flex items-center justify-between">
+                        <div>
+                            <div class="text-xs text-gray-400 font-bold uppercase tracking-wider">NVDR Holdings</div>
+                            <div id="card-nvdr-ownership" class="text-3xl font-extrabold text-redaccent mt-1">-</div>
+                            <div class="text-xs text-gray-500 mt-2">Non-Voting Depository Receipts</div>
+                        </div>
+                        <i class="fa-solid fa-receipt text-4xl text-redaccent/10 bg-redaccent/5 p-4 rounded-2xl"></i>
+                    </div>
+                </div>
+
+                <!-- Trend Line Charts Side-by-Side -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <div class="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm space-y-4">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-lg font-bold text-gray-800">SET Index Trend</h3>
+                            <div class="flex space-x-1 bg-gray-100 p-1 rounded-lg">
+                                <button class="btn-period active-tab px-2.5 py-1 text-xs font-semibold rounded-md text-gray-600 hover:text-gray-900" data-period="max">Max</button>
+                                <button class="btn-period px-2.5 py-1 text-xs font-semibold rounded-md text-gray-600 hover:text-gray-900" data-period="10y">10Y</button>
+                                <button class="btn-period px-2.5 py-1 text-xs font-semibold rounded-md text-gray-600 hover:text-gray-900" data-period="5y">5Y</button>
+                                <button class="btn-period px-2.5 py-1 text-xs font-semibold rounded-md text-gray-600 hover:text-gray-900" data-period="3y">3Y</button>
+                                <button class="btn-period px-2.5 py-1 text-xs font-semibold rounded-md text-gray-600 hover:text-gray-900" data-period="1y">1Y</button>
+                            </div>
+                        </div>
+                        <div class="h-80 relative">
+                            <canvas id="chart-market-trend"></canvas>
+                        </div>
+                    </div>
+                    
+                    <div class="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm space-y-4">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-lg font-bold text-gray-800">SET Index Trend (Ex-DELTA)</h3>
+                            <div class="flex space-x-1 bg-gray-100 p-1 rounded-lg">
+                                <button class="btn-period active-tab px-2.5 py-1 text-xs font-semibold rounded-md text-gray-600 hover:text-gray-900" data-period="max">Max</button>
+                                <button class="btn-period px-2.5 py-1 text-xs font-semibold rounded-md text-gray-600 hover:text-gray-900" data-period="10y">10Y</button>
+                                <button class="btn-period px-2.5 py-1 text-xs font-semibold rounded-md text-gray-600 hover:text-gray-900" data-period="5y">5Y</button>
+                                <button class="btn-period px-2.5 py-1 text-xs font-semibold rounded-md text-gray-600 hover:text-gray-900" data-period="3y">3Y</button>
+                                <button class="btn-period px-2.5 py-1 text-xs font-semibold rounded-md text-gray-600 hover:text-gray-900" data-period="1y">1Y</button>
+                            </div>
+                        </div>
+                        <div class="h-80 relative">
+                            <canvas id="chart-market-trend-ex-delta"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Histograms and Top Sectors -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                    <!-- Left: Stacked Histogram for selected Date -->
+                    <div class="lg:col-span-7 bg-white p-6 rounded-2xl border border-gray-200 shadow-sm space-y-4">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-lg font-bold text-gray-800">Stacked Allocation Breakdown</h3>
+                            <span id="label-hist-date" class="text-sm font-semibold bg-vino/5 text-vino px-3 py-1 rounded-full">-</span>
+                        </div>
+                        <div class="h-80 relative">
+                            <canvas id="chart-market-hist"></canvas>
+                        </div>
+                        <!-- Slider -->
+                        <div class="space-y-2 pt-2">
+                            <input id="slider-market-hist" type="range" min="0" max="0" value="0" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-vino">
+                            <div class="flex justify-between text-xs text-gray-400 font-bold uppercase">
+                                <span id="slider-start-label">-</span>
+                                <span>Scroll Slider to See Historical Shifts</span>
+                                <span id="slider-end-label">-</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Right: Top 10 Sectors by Ownership Change -->
+                    <div class="lg:col-span-5 bg-white p-6 rounded-2xl border border-gray-200 shadow-sm space-y-4">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-lg font-bold text-gray-800">Top Sector Shifts</h3>
+                            <div class="flex space-x-1 bg-gray-100 p-1 rounded-lg">
+                                <button class="btn-sector-period active-tab px-2 py-0.5 text-xs font-bold rounded" data-period="YTD">YTD</button>
+                                <button class="btn-sector-period px-2 py-0.5 text-xs font-bold rounded" data-period="LQ">LQ</button>
+                                <button class="btn-sector-period px-2 py-0.5 text-xs font-bold rounded" data-period="QTD">QTD</button>
+                                <button class="btn-sector-period px-2 py-0.5 text-xs font-bold rounded" data-period="MTD">MTD</button>
+                            </div>
+                        </div>
+                        
+                        <div class="grid grid-cols-2 gap-4 h-[390px] overflow-y-auto pr-1">
+                            <!-- Inflows -->
+                            <div class="space-y-2">
+                                <h4 class="text-xs font-bold text-green-600 uppercase tracking-wider border-b border-green-100 pb-1 flex items-center">
+                                    <i class="fa-solid fa-circle-arrow-up mr-1 text-sm"></i>
+                                    Inflows
+                                </h4>
+                                <ul id="list-sector-inflows" class="text-xs space-y-2"></ul>
+                            </div>
+                            <!-- Outflows -->
+                            <div class="space-y-2">
+                                <h4 class="text-xs font-bold text-redaccent uppercase tracking-wider border-b border-red-100 pb-1 flex items-center">
+                                    <i class="fa-solid fa-circle-arrow-down mr-1 text-sm"></i>
+                                    Outflows
+                                </h4>
+                                <ul id="list-sector-outflows" class="text-xs space-y-2"></ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ========================================== -->
+            <!-- 2. SECTORS VIEW -->
+            <!-- ========================================== -->
+            <div id="view-sectors" class="space-y-8 hidden">
+                <!-- Heatmap Table -->
+                <div class="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm space-y-4">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h3 class="text-lg font-bold text-gray-800">Sector Ownership Heatmap</h3>
+                            <p class="text-xs text-gray-400">Scroll the slider below to shift the date window</p>
+                        </div>
+                        <button id="btn-export-sectors-csv" class="text-xs font-bold text-vino border border-vino px-3 py-1.5 rounded-lg hover:bg-vino hover:text-white transition-all flex items-center">
+                            <i class="fa-solid fa-file-csv mr-2 text-base"></i> Export Heatmap CSV
+                        </button>
+                    </div>
+
+                    <!-- Scrollable Heatmap Container -->
+                    <div class="overflow-x-auto border border-gray-100 rounded-xl">
+                        <table id="table-heatmap" class="w-full text-xs text-center border-collapse">
+                            <!-- Populated dynamically via JS -->
+                        </table>
+                    </div>
+                    <!-- Slider for Heatmap date window -->
+                    <div class="space-y-2 pt-2">
+                        <input id="slider-heatmap" type="range" min="0" max="0" value="0" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-vino">
+                        <div class="flex justify-between text-xs text-gray-400 font-bold uppercase">
+                            <span id="slider-heatmap-start-label">-</span>
+                            <span>Slide to scroll heatmap date range (shows 12-month window)</span>
+                            <span id="slider-heatmap-end-label">-</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Two side-by-side sector comparison charts -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <!-- Left Comparison Card -->
+                    <div class="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm space-y-4 flex flex-col">
+                        <div class="flex justify-between items-center">
+                            <h3 class="text-lg font-bold text-gray-800">Sector Trend Benchmark (Left Group)</h3>
+                        </div>
+                        <div class="flex space-x-4 flex-1">
+                            <!-- Chart (75%) -->
+                            <div class="w-3/4 h-80 relative">
+                                <canvas id="chart-sector-compare-left"></canvas>
+                            </div>
+                            <!-- Selector list (25%) -->
+                            <div class="w-1/4 flex flex-col border border-gray-200 rounded-xl p-3 bg-gray-50 max-h-[320px]">
+                                <span class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Select Sectors</span>
+                                <div id="checklist-sector-compare-left" class="flex-1 overflow-y-auto space-y-2 pr-1 text-xs">
+                                    <!-- Populated dynamically -->
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Right Comparison Card -->
+                    <div class="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm space-y-4 flex flex-col">
+                        <div class="flex justify-between items-center">
+                            <h3 class="text-lg font-bold text-gray-800">Sector Trend Benchmark (Right Group)</h3>
+                        </div>
+                        <div class="flex space-x-4 flex-1">
+                            <!-- Chart (75%) -->
+                            <div class="w-3/4 h-80 relative">
+                                <canvas id="chart-sector-compare-right"></canvas>
+                            </div>
+                            <!-- Selector list (25%) -->
+                            <div class="w-1/4 flex flex-col border border-gray-200 rounded-xl p-3 bg-gray-50 max-h-[320px]">
+                                <span class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Select Sectors</span>
+                                <div id="checklist-sector-compare-right" class="flex-1 overflow-y-auto space-y-2 pr-1 text-xs">
+                                    <!-- Populated dynamically -->
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ========================================== -->
+            <!-- 3. STOCKS VIEW -->
+            <!-- ========================================== -->
+            <div id="view-stocks" class="space-y-8 hidden">
+                <!-- Top 10 Stocks & Sector Zoom-in Row -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                    <!-- Left: Top 10 Stocks Change leaderboard -->
+                    <div class="lg:col-span-5 bg-white p-6 rounded-2xl border border-gray-200 shadow-sm space-y-4">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-lg font-bold text-gray-800">Top Stock Shifts</h3>
+                            <div class="flex space-x-1 bg-gray-100 p-1 rounded-lg">
+                                <button class="btn-stock-period active-tab px-2 py-0.5 text-xs font-bold rounded" data-period="YTD">YTD</button>
+                                <button class="btn-stock-period px-2 py-0.5 text-xs font-bold rounded" data-period="LQ">LQ</button>
+                                <button class="btn-stock-period px-2 py-0.5 text-xs font-bold rounded" data-period="QTD">QTD</button>
+                                <button class="btn-stock-period px-2 py-0.5 text-xs font-bold rounded" data-period="MTD">MTD</button>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-4 h-[350px] overflow-y-auto pr-1">
+                            <!-- Stock Inflows -->
+                            <div class="space-y-2">
+                                <h4 class="text-xs font-bold text-green-600 uppercase tracking-wider border-b border-green-100 pb-1 flex items-center">
+                                    <i class="fa-solid fa-circle-arrow-up mr-1 text-sm"></i>
+                                    Inflows
+                                </h4>
+                                <ul id="list-stock-inflows" class="text-xs space-y-2"></ul>
+                            </div>
+                            <!-- Stock Outflows -->
+                            <div class="space-y-2">
+                                <h4 class="text-xs font-bold text-redaccent uppercase tracking-wider border-b border-red-100 pb-1 flex items-center">
+                                    <i class="fa-solid fa-circle-arrow-down mr-1 text-sm"></i>
+                                    Outflows
+                                </h4>
+                                <ul id="list-stock-outflows" class="text-xs space-y-2"></ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Right: Sector Zoom-in Line Chart -->
+                    <div class="lg:col-span-7 bg-white p-6 rounded-2xl border border-gray-200 shadow-sm space-y-4 flex flex-col">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-lg font-bold text-gray-800">Sector Zoom-In (Stock Details)</h3>
+                            <select id="select-zoom-sector" class="bg-gray-50 border border-gray-200 rounded-lg text-xs font-bold text-gray-700 px-3 py-1.5">
+                                <!-- Populated dynamically -->
+                            </select>
+                        </div>
+                        
+                        <div class="flex space-x-4 flex-1">
+                            <!-- Chart (80%) -->
+                            <div class="w-4/5 h-[340px] relative">
+                                <canvas id="chart-sector-zoom"></canvas>
+                            </div>
+                            <!-- Stocks selection (20%) -->
+                            <div class="w-1/5 flex flex-col border border-gray-200 rounded-xl p-3 bg-gray-50 max-h-[340px]">
+                                <span class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Show Stocks</span>
+                                <div id="checklist-zoom-stocks" class="flex-1 overflow-y-auto space-y-2 pr-1 text-xs">
+                                    <!-- Populated dynamically -->
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4 Charts (2x2 grid) for multi-stock cross comparison -->
+                <div class="space-y-4">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h3 class="text-lg font-bold text-gray-800">Cross-Sector Stock Comparator</h3>
+                            <p class="text-xs text-gray-400">Select and compare multiple stocks across 4 separate charts</p>
+                        </div>
+                        <div class="flex space-x-1 bg-gray-100 p-1 rounded-lg">
+                            <button class="btn-compare-period active-tab px-2.5 py-1 text-xs font-semibold rounded-md text-gray-600 hover:text-gray-900" data-period="max">Max</button>
+                            <button class="btn-compare-period px-2.5 py-1 text-xs font-semibold rounded-md text-gray-600 hover:text-gray-900" data-period="10y">10Y</button>
+                            <button class="btn-compare-period px-2.5 py-1 text-xs font-semibold rounded-md text-gray-600 hover:text-gray-900" data-period="5y">5Y</button>
+                            <button class="btn-compare-period px-2.5 py-1 text-xs font-semibold rounded-md text-gray-600 hover:text-gray-900" data-period="3y">3Y</button>
+                            <button class="btn-compare-period px-2.5 py-1 text-xs font-semibold rounded-md text-gray-600 hover:text-gray-900" data-period="1y">1Y</button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                        <!-- Chart Box 1 -->
+                        <div class="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm space-y-4 flex flex-col">
+                            <div class="flex justify-between items-center">
+                                <h4 class="text-sm font-bold text-gray-800">Comparator Chart A</h4>
+                            </div>
+                            <div class="flex space-x-4 flex-1">
+                                <div class="w-3/4 h-64 relative">
+                                    <canvas id="chart-compare-a"></canvas>
+                                </div>
+                                <div class="w-1/4 flex flex-col border border-gray-200 rounded-xl p-2 bg-gray-50 max-h-[256px]">
+                                    <input type="text" placeholder="Search..." class="search-compare-stocks w-full bg-white border border-gray-200 rounded p-1 mb-2 text-xs" data-target="compare-a">
+                                    <div class="checklist-compare-stocks flex-1 overflow-y-auto space-y-2 pr-1 text-[11px]" data-target="compare-a"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Chart Box 2 -->
+                        <div class="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm space-y-4 flex flex-col">
+                            <div class="flex justify-between items-center">
+                                <h4 class="text-sm font-bold text-gray-800">Comparator Chart B</h4>
+                            </div>
+                            <div class="flex space-x-4 flex-1">
+                                <div class="w-3/4 h-64 relative">
+                                    <canvas id="chart-compare-b"></canvas>
+                                </div>
+                                <div class="w-1/4 flex flex-col border border-gray-200 rounded-xl p-2 bg-gray-50 max-h-[256px]">
+                                    <input type="text" placeholder="Search..." class="search-compare-stocks w-full bg-white border border-gray-200 rounded p-1 mb-2 text-xs" data-target="compare-b">
+                                    <div class="checklist-compare-stocks flex-1 overflow-y-auto space-y-2 pr-1 text-[11px]" data-target="compare-b"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Chart Box 3 -->
+                        <div class="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm space-y-4 flex flex-col">
+                            <div class="flex justify-between items-center">
+                                <h4 class="text-sm font-bold text-gray-800">Comparator Chart C</h4>
+                            </div>
+                            <div class="flex space-x-4 flex-1">
+                                <div class="w-3/4 h-64 relative">
+                                    <canvas id="chart-compare-c"></canvas>
+                                </div>
+                                <div class="w-1/4 flex flex-col border border-gray-200 rounded-xl p-2 bg-gray-50 max-h-[256px]">
+                                    <input type="text" placeholder="Search..." class="search-compare-stocks w-full bg-white border border-gray-200 rounded p-1 mb-2 text-xs" data-target="compare-c">
+                                    <div class="checklist-compare-stocks flex-1 overflow-y-auto space-y-2 pr-1 text-[11px]" data-target="compare-c"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Chart Box 4 -->
+                        <div class="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm space-y-4 flex flex-col">
+                            <div class="flex justify-between items-center">
+                                <h4 class="text-sm font-bold text-gray-800">Comparator Chart D</h4>
+                            </div>
+                            <div class="flex space-x-4 flex-1">
+                                <div class="w-3/4 h-64 relative">
+                                    <canvas id="chart-compare-d"></canvas>
+                                </div>
+                                <div class="w-1/4 flex flex-col border border-gray-200 rounded-xl p-2 bg-gray-50 max-h-[256px]">
+                                    <input type="text" placeholder="Search..." class="search-compare-stocks w-full bg-white border border-gray-200 rounded p-1 mb-2 text-xs" data-target="compare-d">
+                                    <div class="checklist-compare-stocks flex-1 overflow-y-auto space-y-2 pr-1 text-[11px]" data-target="compare-d"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Main Dashboard Script -->
+    <script src="app.js"></script>
+</body>
+</html>
