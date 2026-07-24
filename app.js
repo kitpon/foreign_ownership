@@ -4,6 +4,8 @@ let dateIndices = null;
 let charts = {};
 let activePeriod = 'max';
 let activeComparePeriod = 'max';
+let stocksLoaded = false;
+let stocksLoadFailed = false;
 
 // Theme Colors from color_style.txt
 const COLOR_VINO = "#760E3A";
@@ -37,7 +39,13 @@ function setupNav() {
             document.getElementById(n.btn).classList.add("active-nav");
             document.getElementById(n.view).classList.remove("hidden");
             document.getElementById("view-title").innerText = n.title;
-            
+
+            // The Stocks view's data loads separately (and later) than the rest.
+            // Show a banner if the user gets here before it's ready.
+            if (n.view === "view-stocks" && !stocksLoaded) {
+                showStocksLoadingBanner(stocksLoadFailed);
+            }
+
             // Re-render views on switch to ensure chart responsiveness
             triggerResize();
         });
@@ -51,12 +59,13 @@ function triggerResize() {
 // Data loading and initialization
 async function loadData() {
     try {
-        const response = await fetch("data/stock_database.json");
+        const response = await fetch("data/summary.json");
         if (!response.ok) {
             throw new Error(`HTTP error ${response.status} (${response.statusText})`);
         }
-        dbData = await response.json();
-        
+        const summary = await response.json();
+        dbData = { ...summary, stocks: {} };
+
         // Hide loading screen
         document.getElementById("loading-overlay").classList.add("opacity-0");
         setTimeout(() => {
@@ -65,13 +74,13 @@ async function loadData() {
 
         // Map date strings to indices
         dateIndices = getHistoricalDateIndices(dbData.dates);
-        
+
         // Set Header Latest Date and Sidebar Data Range
         const latestDate = dbData.dates[dateIndices.latest];
         const earliestDate = dbData.dates[0];
         document.getElementById("header-latest-date").innerText = latestDate;
         document.getElementById("sidebar-db-range").innerText = `${earliestDate.split('/')[2]} - ${latestDate.split('/')[2]}`;
-        
+
         // Populate sliders
         const totalDates = dbData.dates.length;
         const sliderHist = document.getElementById("slider-market-hist");
@@ -80,7 +89,7 @@ async function loadData() {
         sliderHist.value = totalDates - 1;
         document.getElementById("slider-start-label").innerText = earliestDate;
         document.getElementById("slider-end-label").innerText = latestDate;
-        
+
         const sliderHeat = document.getElementById("slider-heatmap");
         sliderHeat.min = 0;
         sliderHeat.max = totalDates - 12; // Allow showing at least a 12-month window
@@ -88,17 +97,18 @@ async function loadData() {
         document.getElementById("slider-heatmap-start-label").innerText = earliestDate;
         document.getElementById("slider-heatmap-end-label").innerText = latestDate;
 
-        // Initialize Market dashboard
+        // Initialize Market dashboard (only needs dbData.aggregated/dates)
         initMarketView();
-        
-        // Initialize Sectors dashboard
+
+        // Initialize Sectors dashboard (only needs dbData.aggregated/dates/sectors)
         initSectorsView();
-        
-        // Initialize Stocks dashboard
-        initStocksView();
-        
+
+        // The Individual Stocks view needs the much larger per-stock history file.
+        // Fetch it in the background so it doesn't block the first two views.
+        loadStocksData();
+
     } catch (e) {
-        console.error("Failed to load dashboard data JSON:", e);
+        console.error("Failed to load dashboard summary JSON:", e);
         // Render error visually in the overlay so the user is not stuck on a loading spinner
         const overlay = document.getElementById("loading-overlay");
         if (overlay) {
@@ -118,6 +128,41 @@ async function loadData() {
         }
         alert("Error loading stock database: " + e.message + "\n\nCheck F12 Developer Console for details.");
     }
+}
+
+// Fetches the large per-stock history file separately, after the summary data
+// has already rendered the Market and Sector views.
+async function loadStocksData() {
+    try {
+        const response = await fetch("data/stocks.json");
+        if (!response.ok) {
+            throw new Error(`HTTP error ${response.status} (${response.statusText})`);
+        }
+        const stocksJson = await response.json();
+        dbData.stocks = stocksJson.stocks;
+        stocksLoaded = true;
+
+        hideStocksLoadingBanner();
+        initStocksView();
+    } catch (e) {
+        console.error("Failed to load per-stock history JSON:", e);
+        stocksLoadFailed = true;
+        showStocksLoadingBanner(true);
+    }
+}
+
+function showStocksLoadingBanner(isError = false) {
+    const banner = document.getElementById("stocks-loading-banner");
+    if (!banner) return;
+    banner.classList.remove("hidden");
+    if (isError) {
+        banner.innerHTML = `<i class="fa-solid fa-triangle-exclamation mr-2 text-redaccent"></i>Failed to load individual stock data. <button onclick="location.reload()" class="underline font-bold ml-1">Retry</button>`;
+    }
+}
+
+function hideStocksLoadingBanner() {
+    const banner = document.getElementById("stocks-loading-banner");
+    if (banner) banner.classList.add("hidden");
 }
 
 // Resolve Date boundaries for YTD, Last Quarter, QTD, and MTD
@@ -974,14 +1019,15 @@ function initStockComparatorChart(canvasId, targetName) {
     div.innerHTML = "";
     
     const stocks = Object.keys(dbData.stocks).sort();
-    stocks.forEach((sym, idx) => {
+    const rowsHtml = stocks.map((sym, idx) => {
         const id = `chk-${targetName}-${idx}`;
-        div.innerHTML += `
+        return `
             <label class="flex items-center space-x-2 py-0.5 cursor-pointer hover:bg-gray-100 px-1 rounded truncate stock-row" data-symbol="${sym}">
                 <input type="checkbox" id="${id}" class="rounded text-vino accent-vino" value="${sym}" onchange="updateComparatorChart('${targetName}')">
                 <span class="text-gray-700">${sym}</span>
             </label>`;
     });
+    div.innerHTML = rowsHtml.join("");
 
     // Default checklist checks
     const checks = div.querySelectorAll("input");
